@@ -32,6 +32,10 @@ For each module with a `"group"` (in a workspace, every such module unless it se
   rather than replaced;
 - `.asc` signatures from gpg, when signing is on (always for Maven Central).
 
+What it publishes is reproducible: the same sources, `project.lock` and JDK give the same files and
+checksums on any machine, in any time zone and language (jar entries have a fixed time, javadoc is written in
+English). Only `maven-metadata.xml` changes, since it records when a version was published.
+
 Release versions are never overwritten. `-SNAPSHOT` versions go to the repository's `"snapshots"` URL
 when one is set.
 

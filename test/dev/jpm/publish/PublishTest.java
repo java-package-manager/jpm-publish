@@ -255,6 +255,23 @@ class PublishTest {
     }
 
     @Test
+    void jarsAreTheSameBytesInEveryTimeZone(@TempDir Path dir) throws IOException {
+        Path src = dir.resolve("src/a/A.java");
+        Files.createDirectories(src.getParent());
+        Files.writeString(src, "package a; class A {}");
+        java.util.TimeZone before = java.util.TimeZone.getDefault();
+        try {
+            for (String zone : List.of("UTC", "Pacific/Kiritimati")) {
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(zone));
+                Artifacts.writeJar(dir.resolve(zone.replace('/', '-') + ".jar"), Map.of("a/A.java", src));
+            }
+        } finally {
+            java.util.TimeZone.setDefault(before);
+        }
+        assertEquals(-1, Files.mismatch(dir.resolve("UTC.jar"), dir.resolve("Pacific-Kiritimati.jar")));
+    }
+
+    @Test
     void bundlesForMavenCentral(@TempDir Path dir) throws IOException {
         Project.Module api = project().module("api");
         Path zip = dir.resolve("bundle.zip");
