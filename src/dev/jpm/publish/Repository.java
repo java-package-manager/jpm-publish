@@ -275,7 +275,7 @@ abstract class Repository {
 
         private static void entry(ZipOutputStream z, Set<String> written, String name, byte[] data) throws IOException {
             if (!written.add(name)) return;
-            z.putNextEntry(new ZipEntry(name));
+            z.putNextEntry(Artifacts.fixedTime(new ZipEntry(name)));
             z.write(data);
             z.closeEntry();
         }

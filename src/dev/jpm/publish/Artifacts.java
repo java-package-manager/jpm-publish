@@ -34,9 +34,15 @@ final class Artifacts {
     }
 
     /**
-     * The 1980 timestamp jars use for reproducible builds.
+     * 1980-02-01 00:00, the time of every entry, as jpm's own jars have it. It is set as a local date and time,
+     * which zip stores as it is: a time in milliseconds would be converted with the machine's time zone.
      */
-    private static final long EPOCH = 315532800000L + 31L * 24 * 3600 * 1000;
+    private static final java.time.LocalDateTime TIME = java.time.LocalDateTime.of(1980, 2, 1, 0, 0);
+
+    static <E extends java.util.zip.ZipEntry> E fixedTime(E e) {
+        e.setTimeLocal(TIME);
+        return e;
+    }
 
     static String base(Project.Module m) {
         return m.name() + "-" + m.version();
@@ -73,7 +79,7 @@ final class Artifacts {
         List<Path> sources = new ArrayList<>();
         if (m.sourceDir() != null && Files.isDirectory(m.sourceDir())) {
             try (Stream<Path> s = Files.walk(m.sourceDir())) {
-                s.filter(p -> p.toString().endsWith(".java")).forEach(sources::add);
+                s.filter(p -> p.toString().endsWith(".java")).sorted().forEach(sources::add);
             } catch (IOException e) {
                 throw new PublishException("Could not read " + m.sourceDir() + ": " + e.getMessage());
             }
@@ -105,7 +111,7 @@ final class Artifacts {
             for (Path s : sources) args.add(s.toString());
             Path argFile = work.resolve("javadoc.args");
             write(argFile, String.join("\n", args.stream().map(Artifacts::quote).toList()) + "\n");
-            Proc.Result r = Proc.run(m.dir(), List.of(javadoc.toString(), "@" + argFile));
+            Proc.Result r = Proc.run(m.dir(), List.of(javadoc.toString(), "-J-Duser.language=en", "-J-Duser.country=US", "@" + argFile));
             if (!r.ok()) throw new PublishException(m.name() + ": javadoc failed:\n" + r.output().strip()
                     + "\nFix the comments, or publish without javadoc: --no-javadoc");
             try (Stream<Path> s = Files.walk(docs)) {
@@ -131,15 +137,13 @@ final class Artifacts {
             mf.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
             mf.getMainAttributes().putValue("Created-By", "jpm-publish");
             try (OutputStream os = Files.newOutputStream(out); JarOutputStream jar = new JarOutputStream(os)) {
-                JarEntry me = new JarEntry("META-INF/MANIFEST.MF");
-                me.setTime(EPOCH);
+                JarEntry me = fixedTime(new JarEntry("META-INF/MANIFEST.MF"));
                 jar.putNextEntry(me);
                 mf.write(jar);
                 jar.closeEntry();
                 for (Map.Entry<String, Path> e : entries.entrySet()) {
                     if (e.getKey().equals("META-INF/MANIFEST.MF")) continue;
-                    JarEntry je = new JarEntry(e.getKey());
-                    je.setTime(EPOCH);
+                    JarEntry je = fixedTime(new JarEntry(e.getKey()));
                     jar.putNextEntry(je);
                     Files.copy(e.getValue(), jar);
                     jar.closeEntry();
