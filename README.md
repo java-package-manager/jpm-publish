@@ -27,7 +27,8 @@ For each module with a `"group"` (in a workspace, every such module unless it se
   compiled against but not run with. Gradle and jpm read it (consumers get them on the compile classpath
   only); Maven reads the POM, where provided is not passed on;
 - a sources jar, and a javadoc jar (always for Maven Central, otherwise with `--javadoc` or
-  `"javadoc": true`), built with the module's own JDK and release;
+  `"javadoc": true`), built with the module's own JDK and release. Both cover every folder in the
+  module's `"sources"` (and the sources jar every `"resources"` folder), not only the first;
 - `.md5`, `.sha1`, `.sha256` and `.sha512` checksums, and the artifact's `maven-metadata.xml`, updated
   rather than replaced;
 - `.asc` signatures from gpg, when signing is on (always for Maven Central).
@@ -55,7 +56,9 @@ The POM's metadata comes from `project.jsonc`:
 ```
 
 Everything else lives in `jpm-publish.jsonc` next to it. On the workspace root it applies to every module;
-a module's own `jpm-publish.jsonc` overrides it key by key.
+a module's own `jpm-publish.jsonc` overrides it key by key. The root needs none: when it has no
+`jpm-publish.jsonc` but some modules have their own, only those modules are published, and the repositories
+come from their files.
 
 ```jsonc
 {

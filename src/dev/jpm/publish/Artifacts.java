@@ -49,11 +49,13 @@ final class Artifacts {
     }
 
     /**
-     * A jar of a module's sources and resources.
+     * A jar of a module's sources and resources, from all of its source and resource folders.
      */
     static Path sourcesJar(Project.Module m, Path out) {
         Map<String, Path> entries = new TreeMap<>();
-        for (Path root : new Path[]{m.sourceDir(), m.resourceDir()}) {
+        List<Path> roots = new ArrayList<>(m.sourceDirs());
+        roots.addAll(m.resourceDirs());
+        for (Path root : roots) {
             if (root == null || !Files.isDirectory(root)) continue;
             try (Stream<Path> s = Files.walk(root)) {
                 for (Path p : (Iterable<Path>) s::iterator) {
@@ -77,11 +79,14 @@ final class Artifacts {
         boolean win = System.getProperty("os.name").toLowerCase().contains("win");
         Path javadoc = m.javaHome().resolve("bin").resolve(win ? "javadoc.exe" : "javadoc");
         List<Path> sources = new ArrayList<>();
-        if (m.sourceDir() != null && Files.isDirectory(m.sourceDir())) {
-            try (Stream<Path> s = Files.walk(m.sourceDir())) {
+        boolean modular = false;
+        for (Path root : m.sourceDirs()) {
+            if (!Files.isDirectory(root)) continue;
+            modular |= Files.exists(root.resolve("module-info.java"));
+            try (Stream<Path> s = Files.walk(root)) {
                 s.filter(p -> p.toString().endsWith(".java")).sorted().forEach(sources::add);
             } catch (IOException e) {
-                throw new PublishException("Could not read " + m.sourceDir() + ": " + e.getMessage());
+                throw new PublishException("Could not read " + root + ": " + e.getMessage());
             }
         }
         Path docs = work.resolve("javadoc");
@@ -104,7 +109,6 @@ final class Artifacts {
                 args.addAll(m.compileModuleOptions());
             } else if (!m.compileClasspath().isEmpty()) {
                 String cp = String.join(java.io.File.pathSeparator, m.compileClasspath().stream().map(Path::toString).toList());
-                boolean modular = Files.exists(m.sourceDir().resolve("module-info.java"));
                 args.add(modular ? "--module-path" : "-classpath");
                 args.add(cp);
             }

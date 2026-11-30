@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -58,8 +59,36 @@ class PublishTest {
                 Path.of("/p"), (Map<String, Object>) Jsonc.parse("""
                         { "developers": [ { "name": "Dev" } ], "repositories": { "r": { "url": "https://r.example/releases" } } }"""),
                 Path.of("/p/impl"), Map.of("skip", true));
+        return project(settings);
+    }
+
+    static Project project(Map<Path, Map<String, Object>> settings) {
         return Project.from(Results.project((Map<String, Object>) Jsonc.parse(INFO)), Map.of(),
                 dir -> settings.getOrDefault(dir, Map.of()));
+    }
+
+    static List<String> names(List<Project.Module> modules) {
+        return modules.stream().map(Project.Module::name).toList();
+    }
+
+    @Test
+    void withoutARootConfigOnlyModulesWithTheirOwnArePublished() {
+        Project p = project(Map.of(Path.of("/p/api"), (Map<String, Object>) Jsonc.parse("""
+                { "repositories": { "r": { "url": "https://r.example/releases" } } }""")));
+        Main.Options o = Main.parse(List.of());
+        assertEquals(List.of("api"), names(Main.select(p, o)));
+        assertEquals("https://r.example/releases", ((Repository.Maven) Main.repository(p, o)).url);
+        assertEquals(List.of("api", "impl"), names(Main.select(project(Map.of()), o)));
+        assertEquals(List.of("api", "impl"), names(Main.select(project(), Main.parse(List.of("--module", "api", "--module", "impl")))));
+    }
+
+    @Test
+    void refusesARepositoryTwoModulesConfigureDifferently() {
+        Project p = project(Map.of(
+                Path.of("/p/api"), (Map<String, Object>) Jsonc.parse("{ \"repositories\": { \"r\": { \"url\": \"https://a.example\" } } }"),
+                Path.of("/p/impl"), (Map<String, Object>) Jsonc.parse("{ \"repositories\": { \"r\": { \"url\": \"https://b.example\" } } }")));
+        PublishException e = assertThrows(PublishException.class, () -> Main.repository(p, Main.parse(List.of("r"))));
+        assertTrue(e.getMessage().contains("configured differently by api and impl"), e.getMessage());
     }
 
     @Test
@@ -202,11 +231,42 @@ class PublishTest {
     }
 
     @Test
+    void sourcesAndJavadocCoverEverySourceFolder(@TempDir Path dir) throws IOException {
+        Path main = dir.resolve("src/main/java");
+        Path generated = dir.resolve("src/generated/java");
+        Path resources = dir.resolve("src/main/resources");
+        Files.createDirectories(main.resolve("com/acme"));
+        Files.createDirectories(generated.resolve("com/acme/gen"));
+        Files.createDirectories(resources);
+        Files.writeString(main.resolve("com/acme/Api.java"),
+                "package com.acme;\n\n/** Uses a generated type. */\npublic interface Api {\n    /** @return it */\n    com.acme.gen.Keys keys();\n}\n");
+        Files.writeString(generated.resolve("com/acme/gen/Keys.java"),
+                "package com.acme.gen;\n\n/** Generated. */\npublic final class Keys {\n    private Keys() {\n    }\n}\n");
+        Files.writeString(resources.resolve("data.json"), "{}");
+        Project.Module a = project().module("api");
+        Project.Module m = new Project.Module(a.name(), a.group(), a.version(), dir, a.visibility(), a.description(), a.license(), a.url(),
+                List.of(main, generated), List.of(resources), a.jar(), Path.of(System.getProperty("java.home")), null, a.dependencies(),
+                a.settings(), List.of(), null, false);
+
+        Path sources = Artifacts.sourcesJar(m, dir.resolve("out/api-sources.jar"));
+        try (java.util.jar.JarFile jar = new java.util.jar.JarFile(sources.toFile())) {
+            assertNotNull(jar.getEntry("com/acme/Api.java"));
+            assertNotNull(jar.getEntry("com/acme/gen/Keys.java"));
+            assertNotNull(jar.getEntry("data.json"));
+        }
+        Path javadoc = Artifacts.javadocJar(m, dir.resolve("out/api-javadoc.jar"), dir.resolve("work"));
+        try (java.util.jar.JarFile jar = new java.util.jar.JarFile(javadoc.toFile())) {
+            assertNotNull(jar.getEntry("com/acme/Api.html"));
+            assertNotNull(jar.getEntry("com/acme/gen/Keys.html"));
+        }
+    }
+
+    @Test
     void uploadsEachSnapshotUnderItsOwnName(@TempDir Path dir) {
         Project.Module a = project().module("api");
         Project.Module m = new Project.Module(a.name(), a.group(), "1.3.0-SNAPSHOT", a.dir(), a.visibility(), a.description(), a.license(), a.url(),
-                a.sourceDir(), a.resourceDir(), a.jar(), a.javaHome(), a.release(), a.dependencies(), a.settings(), a.compileClasspath(),
-                a.compileModuleOptions());
+                a.sourceDirs(), a.resourceDirs(), a.jar(), a.javaHome(), a.release(), a.dependencies(), a.settings(), a.compileClasspath(),
+                a.compileModuleOptions(), a.ownSettings());
         Path repo = dir.resolve("repo");
         String base = Repository.groupPath(m) + "/1.3.0-SNAPSHOT/api-1.3.0-SNAPSHOT";
         Map<String, Path> files = new LinkedHashMap<>();

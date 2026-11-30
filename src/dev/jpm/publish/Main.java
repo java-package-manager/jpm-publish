@@ -261,9 +261,9 @@ public final class Main {
     @SuppressWarnings("unchecked")
     static Repository repository(Project project, Options o) {
         if (o.local()) return Repository.local();
-        Map<String, Object> repos = Project.map(project.settings().get("repositories"));
         String name = o.repository();
         if (name != null && name.matches("(?i)(https?|file)://.+")) return new Repository.Maven("custom", name);
+        Map<String, Object> repos = repositories(select(project, o));
         if (name == null) {
             if (repos.size() == 1) name = repos.keySet().iterator().next();
             else if (repos.isEmpty()) {
@@ -294,7 +294,29 @@ public final class Main {
     }
 
     /**
-     * The modules to publish: those named with --module, else every module with a group that is not skipped.
+     * The repositories the modules configure, by name: the root's, and those of the modules' own settings. A name
+     * configured differently by two modules is refused, since one upload goes to one repository.
+     */
+    static Map<String, Object> repositories(List<Project.Module> modules) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        Map<String, String> from = new LinkedHashMap<>();
+        for (Project.Module m : modules) {
+            for (Map.Entry<String, Object> e : Project.map(m.settings().get("repositories")).entrySet()) {
+                Object before = out.putIfAbsent(e.getKey(), e.getValue());
+                if (before == null) {
+                    from.put(e.getKey(), m.name());
+                } else if (!before.equals(e.getValue())) {
+                    throw new PublishException("Repository \"" + e.getKey() + "\" is configured differently by "
+                            + from.get(e.getKey()) + " and " + m.name() + "; give it the same settings, or publish them apart (--module)");
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The modules to publish: those named with --module, else every module with a group that is not skipped. In a
+     * workspace whose root has no jpm-publish.jsonc, but where some modules have their own, only those are published.
      */
     static List<Project.Module> select(Project project, Options o) {
         List<Project.Module> out = new ArrayList<>();
@@ -308,8 +330,11 @@ public final class Main {
             }
             return out;
         }
+        boolean onlyConfigured = project.workspace() && project.settings().isEmpty()
+                && project.modules().stream().anyMatch(Project.Module::ownSettings);
         for (Project.Module m : project.modules()) {
             if (Boolean.TRUE.equals(m.settings().get("skip"))) continue;
+            if (onlyConfigured && !m.ownSettings()) continue;
             if (m.group() == null) {
                 if (project.modules().size() == 1) {
                     throw new PublishException(m.name() + " has no \"group\" in project.jsonc; Maven coordinates need one, e.g. \"group\": \"com.example\"");
