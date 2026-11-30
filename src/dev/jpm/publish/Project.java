@@ -26,10 +26,10 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
     }
 
     record Module(String name, String group, String version, Path dir, String visibility, String description,
-                  String license, String url, Path sourceDir, Path resourceDir, Path jar, Path javaHome,
+                  String license, String url, List<Path> sourceDirs, List<Path> resourceDirs, Path jar, Path javaHome,
                   Integer release,
                   List<Dependency> dependencies, Map<String, Object> settings, List<Path> compileClasspath,
-                  List<String> compileModuleOptions) {
+                  List<String> compileModuleOptions, boolean ownSettings) {
 
         boolean snapshot() {
             return version.endsWith("-SNAPSHOT");
@@ -64,7 +64,8 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
                         d.runtimeOnly(), d.exclude(), d.api()));
             }
             Map<String, Object> settings = new LinkedHashMap<>(rootSettings);
-            if (!m.dir().equals(p.dir())) settings.putAll(settingsIn.apply(m.dir()));
+            Map<String, Object> own = m.dir().equals(p.dir()) ? Map.of() : settingsIn.apply(m.dir());
+            settings.putAll(own);
             List<Path> cp = new ArrayList<>();
             Classpaths c = classpaths.get(m.name());
             if (c != null) {
@@ -75,8 +76,8 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
             }
             List<String> moduleOptions = m.modulePath() == null ? null : m.modulePath().options();
             modules.add(new Module(m.name(), m.group(), m.version(), m.dir(), m.visibility(), m.description(), m.license(), m.url(),
-                    first(m.folders().sources()), first(m.folders().resources()), m.jar(), m.jdk().home(), m.jdk().release(), deps,
-                    settings, cp, moduleOptions));
+                    List.copyOf(m.folders().sources()), List.copyOf(m.folders().resources()), m.jar(), m.jdk().home(), m.jdk().release(), deps,
+                    settings, cp, moduleOptions, !own.isEmpty()));
         }
         return new Project(p.dir(), p.name(), p.workspace(), rootSettings, modules);
     }
@@ -97,10 +98,6 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
         }
         if (!(value instanceof Map)) throw new PublishException(file + ": must be an object");
         return map(value);
-    }
-
-    private static Path first(List<Path> paths) {
-        return paths.isEmpty() ? null : paths.get(0);
     }
 
     @SuppressWarnings("unchecked")

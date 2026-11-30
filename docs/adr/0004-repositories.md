@@ -13,3 +13,8 @@ Status: accepted
   are always replaced.
 - Maven Central goes through the Central Portal. Validation takes a while, so jpm-publish polls until it
   ends and reports how, and keeps polling through brief network trouble.
+- The repositories are those of the modules being published (the root's settings merged with each
+  module's own), so a workspace whose only published module configures them needs no root file. Then
+  only modules with a `jpm-publish.jsonc` of their own are published; a workspace with a root file, or
+  with none at all, publishes every module with a group. A repository name configured differently by two
+  published modules is refused rather than guessed (`Main.repositories`, `Main.select`).
