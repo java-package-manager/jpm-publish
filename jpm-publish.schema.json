@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "jpm-publish.jsonc",
+  "description": "Settings of jpm-publish, in the project root or in a module",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "name": {
+      "description": "The published artifact id, instead of the module's name. Modules do not inherit the workspace root's",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"
+    },
+    "group": {
+      "description": "The published group id, instead of the module's group",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"
+    },
+    "repositories": {
+      "description": "The repositories to publish to, by name",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/definitions/repository" }
+    },
+    "developers": {
+      "description": "The developers in the POM (Maven Central needs at least one)",
+      "type": "array",
+      "items": { "$ref": "#/definitions/developer" }
+    },
+    "scm": {
+      "description": "The source repository's URL. Defaults to \"url\" on GitHub, GitLab and Codeberg",
+      "type": "string"
+    },
+    "sources": { "description": "Whether to publish a sources jar", "type": "boolean", "default": true },
+    "javadoc": {
+      "description": "Whether to publish a javadoc jar (default: for Maven Central only). An object turns it on. Modules inherit the root's object unless they set false",
+      "anyOf": [
+        { "type": "boolean" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tags": {
+              "description": "Custom block tags, each with \"placement:title\", such as \"apiNote\": \"a:API Note:\"",
+              "type": "object",
+              "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$" },
+              "additionalProperties": { "type": "string", "pattern": "^[A-Za-z]+:[^\\r\\n]*\\S[^\\r\\n]*$" }
+            }
+          }
+        }
+      ]
+    },
+    "sign": { "description": "Whether to sign with gpg (default: for Maven Central only)", "type": "boolean" },
+    "skip": { "description": "Leave this module out", "type": "boolean", "default": false }
+  },
+  "definitions": {
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": { "enum": ["maven", "central"], "default": "maven" },
+        "url": { "description": "Where releases go", "type": "string" },
+        "snapshots": { "description": "Where -SNAPSHOT versions go instead", "type": "string" },
+        "publishingType": {
+          "description": "Maven Central: publish once validated, or wait for you to release it in the Portal",
+          "enum": ["automatic", "user_managed"],
+          "default": "automatic"
+        }
+      },
+      "if": { "properties": { "type": { "const": "central" } }, "required": ["type"] },
+      "else": { "required": ["url"] }
+    },
+    "developer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "organization": { "type": "string" },
+        "url": { "type": "string" }
+      }
+    }
+  }
+}

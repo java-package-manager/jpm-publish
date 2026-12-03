@@ -60,6 +60,12 @@ a module's own `jpm-publish.jsonc` overrides it key by key (`"javadoc"` is merge
 `jpm-publish.jsonc` but some modules have their own, only those modules are published, and the repositories
 come from their files.
 
+For completion and checks in IDEs, add the schema of the version you use:
+
+```jsonc
+"$schema": "https://raw.githubusercontent.com/java-package-manager/jpm-publish/0.6.0/jpm-publish.schema.json"
+```
+
 ```jsonc
 {
   "repositories": {
@@ -82,6 +88,7 @@ come from their files.
 `"name"` and `"group"` change only what is published: the module keeps its own name and group in the
 workspace (`workspace:api`, `--module api`), and published modules that depend on it refer to the published
 coordinates. A `"group"` in the root's file applies to every module; a workspace root's `"name"` does not.
+Two modules that would be published with the same group and name are an error, also with `--module`.
 
 `"javadoc"` can also be an object, which turns javadoc on and adds custom tags:
 
@@ -97,7 +104,6 @@ coordinates. A `"group"` in the root's file applies to every module; a workspace
 Each value is `placement:title`, as javadoc's `-tag` option takes it after the name (`a` allows the tag
 everywhere). Modules inherit the root's `"javadoc"`: `true` or an object in a module keeps the root's tags, and the
 module's own are added (they win over the root's of the same name). `"javadoc": false` turns it off.
-Two modules that would be published with the same group and name are an error, also with `--module`.
 
 `jpm publish` with one repository configured publishes there; with several, name one
 (`jpm publish faststats`). `jpm publish https://repo.example.com/releases` publishes to a URL directly, and

@@ -506,4 +506,37 @@ class PublishTest {
         assertFalse(help.isEmpty());
         assertEquals(new java.util.TreeSet<>(help), new java.util.TreeSet<>(options.keySet()));
     }
+
+    private static Map<String, Object> at(Map<String, Object> schema, String... path) {
+        Map<String, Object> value = schema;
+        for (String key : path) value = (Map<String, Object>) value.get(key);
+        return value;
+    }
+
+    private static java.util.Set<String> keysRead(String file, String pattern) throws IOException {
+        java.util.Set<String> keys = new java.util.TreeSet<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(pattern)
+                .matcher(Files.readString(Path.of("src/dev/jpm/publish").resolve(file)));
+        while (m.find()) keys.add(m.group(1));
+        return keys;
+    }
+
+    @Test
+    void theSchemaListsEverySettingThatIsRead() throws IOException {
+        Map<String, Object> schema = (Map<String, Object>) Jsonc.parse(Files.readString(Path.of("jpm-publish.schema.json")));
+        java.util.Set<String> read = new java.util.TreeSet<>();
+        for (String file : List.of("Main.java", "Pom.java", "Project.java"))
+            read.addAll(keysRead(file, "(?:\\bsettings\\(?\\)?\\.get|\\bs\\.get|\\bcoordinate)\\(\"([A-Za-z]+)\""));
+        java.util.Set<String> listed = new java.util.TreeSet<>(at(schema, "properties").keySet());
+        listed.remove("$schema");
+        assertEquals(read, listed);
+        assertEquals(keysRead("Main.java", "\\bcfg\\.get(?:OrDefault)?\\(\"([A-Za-z]+)\""),
+                new java.util.TreeSet<>(at(schema, "definitions", "repository", "properties").keySet()));
+    }
+
+    @Test
+    void theReadmeLinksTheSchemaOfThisVersion() throws IOException {
+        Map<String, Object> manifest = (Map<String, Object>) Jsonc.parse(Files.readString(Path.of("project.jsonc")));
+        assertTrue(Files.readString(Path.of("README.md")).contains("/jpm-publish/" + manifest.get("version") + "/jpm-publish.schema.json"));
+    }
 }
