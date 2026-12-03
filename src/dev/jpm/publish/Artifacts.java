@@ -45,7 +45,7 @@ final class Artifacts {
     }
 
     static String base(Project.Module m) {
-        return m.name() + "-" + m.version();
+        return m.artifactId() + "-" + m.version();
     }
 
     /**

@@ -15,3 +15,9 @@ Status: accepted
   (`GradleModule`).
 - Settings live in `jpm-publish.jsonc`, not in `project.jsonc`: jpm's manifest declares extensions but
   holds none of their settings. A module's file overrides the workspace root's, key by key (`Project`).
+- `"name"` and `"group"` in `jpm-publish.jsonc` replace the module's name and group in everything published,
+  including what sibling modules' dependencies refer to, so a module can keep its name in the workspace and its
+  old Maven coordinates (`Project.Module`). Modules do not inherit the root's `"name"`, since they would
+  all be published under it. Modules that would be published with the same
+  group and artifact id are refused, even when their versions differ or `--module` publishes only one of them,
+  since jpm-changeset publishes modules one at a time (`Main`).

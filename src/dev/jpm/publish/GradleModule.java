@@ -39,8 +39,8 @@ final class GradleModule {
         x.append("{\n");
         x.append("  \"formatVersion\": \"1.1\",\n");
         x.append("  \"component\": {\n");
-        x.append("    \"group\": ").append(str(m.group())).append(",\n");
-        x.append("    \"module\": ").append(str(m.name())).append(",\n");
+        x.append("    \"group\": ").append(str(m.groupId())).append(",\n");
+        x.append("    \"module\": ").append(str(m.artifactId())).append(",\n");
         x.append("    \"version\": ").append(str(m.version())).append(",\n");
         x.append("    \"attributes\": {\n");
         x.append("      \"org.gradle.status\": ").append(str(m.snapshot() ? "integration" : "release")).append("\n");

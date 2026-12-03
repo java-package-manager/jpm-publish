@@ -113,6 +113,47 @@ class PublishTest {
     }
 
     @Test
+    void settingsOverrideThePublishedNameAndGroup(@TempDir Path dir) {
+        Project p = project(Map.of(
+                Path.of("/p"), Map.of("group", "org.root", "name", "root"),
+                Path.of("/p/api"), Map.of("group", "net.old", "name", "lib"),
+                Path.of("/p/impl"), Map.of("name", "lib-impl")));
+        Project.Module m = p.module("api");
+        assertEquals("net.old:lib:1.2.0", m.coordinates());
+        assertEquals("org.root:lib-impl:1.2.0", p.module("impl").coordinates(), "the root's group is inherited");
+        assertEquals("org.root:app:1.2.0", p.module("app").coordinates(), "the root's name is not");
+        assertEquals(List.of("api"), names(Main.select(p, Main.parse(List.of("--module", "api")))), "still named api in the workspace");
+        assertEquals("net/old/lib", Repository.groupPath(m));
+        assertEquals("lib-1.2.0", Artifacts.base(m));
+        String pom = Pom.write(p, m);
+        assertTrue(pom.contains("<groupId>net.old</groupId>\n  <artifactId>lib</artifactId>"), pom);
+        assertTrue(pom.contains("<groupId>org.root</groupId>\n      <artifactId>lib-impl</artifactId>"), "siblings by published coordinates");
+        Path jar = dir.resolve("lib-1.2.0.jar");
+        Artifacts.write(jar, "jar".getBytes(StandardCharsets.UTF_8));
+        String module = GradleModule.write(m, Pom.dependencies(p, m), new GradleModule.Files(jar, null, null));
+        Map<String, Object> component = (Map<String, Object>) ((Map<String, Object>) Jsonc.parse(module)).get("component");
+        assertEquals("net.old", component.get("group"));
+        assertEquals("lib", component.get("module"));
+    }
+
+    @Test
+    void refusesBadOrEqualCoordinates() {
+        Project bad = project(Map.of(Path.of("/p/api"), Map.of("name", "a/b")));
+        assertThrows(PublishException.class, () -> bad.module("api").coordinates());
+        Project same = project(Map.of(Path.of("/p/api"), Map.of("name", "lib"), Path.of("/p/impl"), Map.of("name", "lib")));
+        PublishException e = assertThrows(PublishException.class, () -> Main.select(same, Main.parse(List.of())));
+        assertTrue(e.getMessage().contains("api and impl are both published as com.acme:lib;"), e.getMessage());
+        assertThrows(PublishException.class, () -> Main.select(same, Main.parse(List.of("--module", "api"))), "although only one is published now");
+        Project skipped = project(Map.of(Path.of("/p/api"), Map.of("name", "lib"), Path.of("/p/impl"), Map.of("name", "lib", "skip", true)));
+        assertEquals(List.of("api"), names(Main.select(skipped, Main.parse(List.of()))));
+        Project versions = Project.from(Results.project((Map<String, Object>) Jsonc.parse(INFO.replace(
+                        "\"impl\", \"group\": \"com.acme\", \"version\": \"1.2.0\"", "\"impl\", \"group\": \"com.acme\", \"version\": \"2.0.0\""))), Map.of(),
+                dir -> dir.equals(Path.of("/p/impl")) ? Map.of("name", "api") : dir.equals(Path.of("/p/api")) ? Map.of("sign", false) : Map.of());
+        assertEquals("2.0.0", versions.module("impl").version());
+        assertThrows(PublishException.class, () -> Main.select(versions, Main.parse(List.of())), "although their versions differ");
+    }
+
+    @Test
     void refusesWhatMavenUsersCannotResolve() {
         Project p = project();
         PublishException e = assertThrows(PublishException.class, () -> Pom.write(p, p.module("app")));

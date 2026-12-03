@@ -48,7 +48,7 @@ abstract class Repository {
     abstract String describe();
 
     static String groupPath(Project.Module m) {
-        return m.group().replace('.', '/') + "/" + m.name();
+        return m.groupId().replace('.', '/') + "/" + m.artifactId();
     }
 
     /**
@@ -151,7 +151,7 @@ abstract class Repository {
         void updateMetadata(Project.Module m) {
             String path = groupPath(m) + "/maven-metadata.xml";
             byte[] existing = get(path);
-            String xml = Metadata.merge(existing == null ? null : new String(existing, StandardCharsets.UTF_8), m.group(), m.name(),
+            String xml = Metadata.merge(existing == null ? null : new String(existing, StandardCharsets.UTF_8), m.groupId(), m.artifactId(),
                     m.version(), ZonedDateTime.now(ZoneOffset.UTC));
             byte[] data = xml.getBytes(StandardCharsets.UTF_8);
             put(path, data, false);
@@ -388,7 +388,7 @@ abstract class Repository {
             }
             String ts = now.format(DateTimeFormatter.ofPattern("yyyyMMdd.HHmmss"));
             String base = m.version().substring(0, m.version().length() - "-SNAPSHOT".length());
-            return new Snapshot(m.name(), m.group(), m.version(), base + "-" + ts + "-" + (build + 1), ts, build + 1,
+            return new Snapshot(m.artifactId(), m.groupId(), m.version(), base + "-" + ts + "-" + (build + 1), ts, build + 1,
                     now.format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
         }
 

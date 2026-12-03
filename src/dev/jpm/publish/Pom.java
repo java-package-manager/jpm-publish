@@ -61,10 +61,10 @@ final class Pom {
                 }
                 case "workspace" -> {
                     Project.Module sib = project.module(d.artifact() != null ? d.artifact() : d.key().substring("workspace:".length()));
-                    if (sib == null || sib.group() == null) {
+                    if (sib == null || sib.groupId() == null) {
                         problems.add(d.key() + " has no \"group\", so it cannot be published or depended on");
                     } else {
-                        out.add(new Dep(sib.group(), sib.name(), sib.version(), null, scope, d.exclude()));
+                        out.add(new Dep(sib.groupId(), sib.artifactId(), sib.version(), null, scope, d.exclude()));
                     }
                 }
                 case "git" ->
@@ -82,7 +82,7 @@ final class Pom {
     @SuppressWarnings("unchecked")
     static String write(Project project, Project.Module m) {
         List<Dep> deps = dependencies(project, m);
-        if (m.group() == null) {
+        if (m.groupId() == null) {
             throw new PublishException(m.name() + " has no \"group\" in its project.jsonc; Maven coordinates need one");
         }
         Map<String, Object> s = m.settings();
@@ -94,11 +94,11 @@ final class Pom {
         x.append("  <modelVersion>4.0.0</modelVersion>\n");
         x.append("  <!-- This module was also published with a richer model, Gradle metadata, which should be used instead. -->\n");
         x.append("  <!-- do_not_remove: published-with-gradle-metadata -->\n");
-        tag(x, "  ", "groupId", m.group());
-        tag(x, "  ", "artifactId", m.name());
+        tag(x, "  ", "groupId", m.groupId());
+        tag(x, "  ", "artifactId", m.artifactId());
         tag(x, "  ", "version", m.version());
         tag(x, "  ", "packaging", "jar");
-        tag(x, "  ", "name", (String) s.getOrDefault("name", m.name()));
+        tag(x, "  ", "name", m.artifactId());
         if (m.description() != null) tag(x, "  ", "description", m.description());
         if (m.url() != null) tag(x, "  ", "url", m.url());
         if (m.license() != null) {
@@ -171,7 +171,7 @@ final class Pom {
     @SuppressWarnings("unchecked")
     static List<String> centralProblems(Project.Module m) {
         List<String> p = new ArrayList<>();
-        if (m.group() == null) p.add("\"group\" in project.jsonc");
+        if (m.groupId() == null) p.add("\"group\" in project.jsonc");
         if (m.description() == null) p.add("\"description\" in project.jsonc");
         if (m.url() == null) p.add("\"url\" in project.jsonc (the project's home page)");
         if (m.license() == null) p.add("\"license\" in project.jsonc (an SPDX id such as Apache-2.0)");

@@ -73,9 +73,16 @@ come from their files.
   "scm": "https://github.com/me/my-lib",     // defaults to "url" on GitHub, GitLab and Codeberg
   "javadoc": true,                            // also for repositories other than Central
   "sign": false,                              // defaults to true for Central only
-  "skip": false                               // true leaves this module out
+  "skip": false,                              // true leaves this module out
+  "name": "my-lib",                           // the published artifact id, instead of the module's name
+  "group": "com.example"                      // the published group id, instead of the module's group
 }
 ```
+
+`"name"` and `"group"` change only what is published: the module keeps its own name and group in the
+workspace (`workspace:api`, `--module api`), and published modules that depend on it refer to the published
+coordinates. A `"group"` in the root's file applies to every module; a workspace root's `"name"` does not.
+Two modules that would be published with the same group and name are an error, also with `--module`.
 
 `jpm publish` with one repository configured publishes there; with several, name one
 (`jpm publish faststats`). `jpm publish https://repo.example.com/releases` publishes to a URL directly, and

@@ -35,8 +35,34 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
             return version.endsWith("-SNAPSHOT");
         }
 
+        /**
+         * The artifact id it is published with: "name" in its settings, else the module's name.
+         */
+        String artifactId() {
+            String own = coordinate("name");
+            return own != null ? own : name;
+        }
+
+        /**
+         * The group id it is published with: "group" in its settings, else the module's group; null without either.
+         */
+        String groupId() {
+            String own = coordinate("group");
+            return own != null ? own : group;
+        }
+
+        private String coordinate(String key) {
+            Object value = settings.get(key);
+            if (value == null) return null;
+            if (!(value instanceof String s) || !s.matches("[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*"))
+                throw new PublishException(name + ": \"" + key + "\" in " + FILE + " must be a Maven "
+                        + (key.equals("name") ? "artifact" : "group") + " id, such as \""
+                        + (key.equals("name") ? "my-lib" : "com.example") + "\"");
+            return s;
+        }
+
         String coordinates() {
-            return group + ":" + name + ":" + version;
+            return groupId() + ":" + artifactId() + ":" + version;
         }
     }
 
@@ -64,6 +90,7 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
                         d.runtimeOnly(), d.exclude(), d.api()));
             }
             Map<String, Object> settings = new LinkedHashMap<>(rootSettings);
+            if (!m.dir().equals(p.dir())) settings.remove("name");
             Map<String, Object> own = m.dir().equals(p.dir()) ? Map.of() : settingsIn.apply(m.dir());
             settings.putAll(own);
             List<Path> cp = new ArrayList<>();

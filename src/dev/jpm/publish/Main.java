@@ -52,7 +52,8 @@ public final class Main {
                   },
                   "developers": [ { "id": "me", "name": "My Name", "email": "me@example.com" } ],
                   "scm": "https://github.com/me/project",    // defaults to "url" on GitHub/GitLab/Codeberg
-                  "sign": true, "javadoc": true, "skip": false
+                  "sign": true, "javadoc": true, "skip": false,
+                  "name": "my-lib", "group": "com.example"   // published as these instead of the module's own
               }
 
             Credentials (environment):
@@ -324,27 +325,56 @@ public final class Main {
             for (String n : o.modules()) {
                 Project.Module m = project.module(n);
                 if (m == null) throw new PublishException("No module named \"" + n + "\"");
-                if (m.group() == null)
+                if (m.groupId() == null)
                     throw new PublishException(n + " has no \"group\" in its project.jsonc; Maven coordinates need one");
                 out.add(m);
             }
+            List<Project.Module> all = new ArrayList<>(out);
+            for (Project.Module m : releasable(project)) if (!all.contains(m)) all.add(m);
+            distinct(all);
             return out;
         }
-        boolean onlyConfigured = project.workspace() && project.settings().isEmpty()
-                && project.modules().stream().anyMatch(Project.Module::ownSettings);
         for (Project.Module m : project.modules()) {
-            if (Boolean.TRUE.equals(m.settings().get("skip"))) continue;
-            if (onlyConfigured && !m.ownSettings()) continue;
-            if (m.group() == null) {
-                if (project.modules().size() == 1) {
-                    throw new PublishException(m.name() + " has no \"group\" in project.jsonc; Maven coordinates need one, e.g. \"group\": \"com.example\"");
-                }
-                info("skipping " + m.name() + ": it has no \"group\"");
-                continue;
+            if (Boolean.TRUE.equals(m.settings().get("skip")) || m.groupId() != null) continue;
+            if (onlyConfigured(project) && !m.ownSettings()) continue;
+            if (project.modules().size() == 1) {
+                throw new PublishException(m.name() + " has no \"group\" in project.jsonc; Maven coordinates need one, e.g. \"group\": \"com.example\"");
             }
-            out.add(m);
+            info("skipping " + m.name() + ": it has no \"group\"");
         }
+        out.addAll(releasable(project));
         if (out.isEmpty()) throw new PublishException("Nothing to publish: no module has a \"group\"");
+        distinct(out);
         return out;
+    }
+
+    private static boolean onlyConfigured(Project project) {
+        return project.workspace() && project.settings().isEmpty()
+                && project.modules().stream().anyMatch(Project.Module::ownSettings);
+    }
+
+    /**
+     * The modules a run without --module publishes.
+     */
+    private static List<Project.Module> releasable(Project project) {
+        return project.modules().stream()
+                .filter(m -> !Boolean.TRUE.equals(m.settings().get("skip")) && m.groupId() != null)
+                .filter(m -> !onlyConfigured(project) || m.ownSettings())
+                .toList();
+    }
+
+    /**
+     * Refuses modules with the same group and artifact id, whatever their versions: they would be one artifact to
+     * Maven.
+     */
+    private static void distinct(List<Project.Module> modules) {
+        Map<String, String> seen = new LinkedHashMap<>();
+        for (Project.Module m : modules) {
+            String ga = m.groupId() + ":" + m.artifactId();
+            String before = seen.putIfAbsent(ga, m.name());
+            if (before != null)
+                throw new PublishException(before + " and " + m.name() + " are both published as " + ga
+                        + "; give one another \"name\" or \"group\" in its " + Project.FILE);
+        }
     }
 }
