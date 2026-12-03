@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -300,6 +301,63 @@ class PublishTest {
             assertNotNull(jar.getEntry("com/acme/Api.html"));
             assertNotNull(jar.getEntry("com/acme/gen/Keys.html"));
         }
+    }
+
+    private static Project.Module withJavadoc(Path dir, Object javadoc) {
+        Project.Module a = project().module("api");
+        return new Project.Module(a.name(), a.group(), a.version(), dir, a.visibility(), a.description(), a.license(), a.url(),
+                List.of(dir.resolve("src")), List.of(), a.jar(), Path.of(System.getProperty("java.home")), null, a.dependencies(),
+                javadoc == null ? Map.of() : Map.of("javadoc", javadoc), List.of(), null, false);
+    }
+
+    @Test
+    void javadocObjectTurnsItOnAndAddsTags(@TempDir Path dir) throws IOException {
+        assertNull(withJavadoc(dir, null).javadoc());
+        assertFalse(withJavadoc(dir, false).javadoc());
+        assertTrue(withJavadoc(dir, true).javadoc());
+        assertTrue(withJavadoc(dir, Map.of()).javadoc());
+        Project.Module m = withJavadoc(dir, Map.of("tags", Map.of("apiNote", "a:API Note:")));
+        assertTrue(m.javadoc());
+        Files.createDirectories(dir.resolve("src"));
+        Files.writeString(dir.resolve("src/Api.java"), "/**\n * A type.\n *\n * @apiNote read me\n */\npublic interface Api {\n}\n");
+        Path out = Artifacts.javadocJar(m, dir.resolve("out/api-javadoc.jar"), dir.resolve("work"));
+        try (java.util.jar.JarFile jar = new java.util.jar.JarFile(out.toFile())) {
+            String html = new String(jar.getInputStream(jar.getEntry("Api.html")).readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(html.contains("API Note:"), html);
+            assertTrue(html.contains("read me"), html);
+        }
+    }
+
+    @Test
+    void modulesInheritJavadocUnlessTheyTurnItOff() {
+        Map<String, Object> root = Map.of("javadoc", Map.of("tags", Map.of("apiNote", "a:API Note:")));
+        Project p = project(Map.of(Path.of("/p"), root,
+                Path.of("/p/api"), Map.of("javadoc", Map.of("tags", Map.of("implSpec", "a:Spec:"))),
+                Path.of("/p/impl"), Map.of("javadoc", true),
+                Path.of("/p/app"), Map.of("javadoc", false)));
+        assertEquals(List.of("apiNote:a:API Note:", "implSpec:a:Spec:"), p.module("api").javadocTags());
+        assertEquals(List.of("apiNote:a:API Note:"), p.module("impl").javadocTags());
+        assertFalse(p.module("app").javadoc());
+        assertEquals(List.of(), p.module("app").javadocTags());
+
+        p = project(Map.of(Path.of("/p"), root,
+                Path.of("/p/api"), Map.of("javadoc", Map.of("tags", Map.of("apiNote", "a:Note:"))),
+                Path.of("/p/impl"), Map.of("javadoc", Map.of())));
+        assertEquals(List.of("apiNote:a:Note:"), p.module("api").javadocTags(), "the module's tag wins");
+        assertEquals(List.of("apiNote:a:API Note:"), p.module("impl").javadocTags());
+        assertEquals(List.of("apiNote:a:API Note:"), p.module("app").javadocTags(), "inherited without a setting");
+
+        p = project(Map.of(Path.of("/p"), Map.of("javadoc", false), Path.of("/p/api"), Map.of("javadoc", Map.of())));
+        assertTrue(p.module("api").javadoc(), "a module turns on what the root turns off");
+        assertFalse(p.module("impl").javadoc());
+    }
+
+    @Test
+    void rejectsWrongJavadocSettings(@TempDir Path dir) {
+        for (Object wrong : List.of("yes", Map.of("enabled", false), Map.of("tags", List.of()),
+                Map.of("tags", Map.of("apiNote", true)), Map.of("tags", Map.of("apiNote", "API Note")),
+                Map.of("tags", Map.of("api:note", "a:API Note:"))))
+            assertThrows(PublishException.class, () -> withJavadoc(dir, wrong).javadocTags(), wrong.toString());
     }
 
     @Test

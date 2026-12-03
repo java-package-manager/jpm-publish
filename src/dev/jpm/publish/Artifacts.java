@@ -101,6 +101,10 @@ final class Artifacts {
             args.add("-quiet");
             args.add("-Xdoclint:none");
             args.add("-notimestamp");
+            for (String tag : m.javadocTags()) {
+                args.add("-tag");
+                args.add(tag);
+            }
             if (m.release() != null) {
                 args.add("--release");
                 args.add(m.release().toString());

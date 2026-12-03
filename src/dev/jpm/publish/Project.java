@@ -61,6 +61,42 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
             return s;
         }
 
+        /**
+         * Whether "javadoc" in its settings asks for a javadoc jar (an object does); null when it is not set.
+         */
+        Boolean javadoc() {
+            Object value = settings.get("javadoc");
+            if (value == null || value instanceof Boolean) return (Boolean) value;
+            if (!(value instanceof Map))
+                throw new PublishException(name + ": \"javadoc\" in " + FILE + " must be true, false or an object");
+            for (String key : map(value).keySet()) {
+                if (!key.equals("tags"))
+                    throw new PublishException(name + ": unknown key \"" + key + "\" in \"javadoc\" in " + FILE
+                            + "; it takes \"tags\" (\"javadoc\": false turns javadoc off)");
+            }
+            return true;
+        }
+
+        /**
+         * The custom block tags for javadoc, each as its {@code -tag} option takes it ({@code name:placement:title}).
+         */
+        List<String> javadocTags() {
+            javadoc();
+            Object tags = map(settings.get("javadoc")).get("tags");
+            if (tags == null) return List.of();
+            if (!(tags instanceof Map))
+                throw new PublishException(name + ": \"tags\" in \"javadoc\" in " + FILE + " must be an object");
+            List<String> options = new ArrayList<>();
+            for (Map.Entry<String, Object> e : map(tags).entrySet()) {
+                if (!e.getKey().matches("[A-Za-z][A-Za-z0-9_.-]*") || !(e.getValue() instanceof String s)
+                        || !s.matches("[A-Za-z]+:[^\\r\\n]*\\S[^\\r\\n]*"))
+                    throw new PublishException(name + ": javadoc tag \"" + e.getKey() + "\" in " + FILE
+                            + " must be a tag name with \"placement:title\", such as \"apiNote\": \"a:API Note:\"");
+                options.add(e.getKey() + ":" + s);
+            }
+            return options;
+        }
+
         String coordinates() {
             return groupId() + ":" + artifactId() + ":" + version;
         }
@@ -93,6 +129,8 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
             if (!m.dir().equals(p.dir())) settings.remove("name");
             Map<String, Object> own = m.dir().equals(p.dir()) ? Map.of() : settingsIn.apply(m.dir());
             settings.putAll(own);
+            if (own.containsKey("javadoc"))
+                settings.put("javadoc", inheritJavadoc(rootSettings.get("javadoc"), own.get("javadoc")));
             List<Path> cp = new ArrayList<>();
             Classpaths c = classpaths.get(m.name());
             if (c != null) {
@@ -107,6 +145,25 @@ record Project(Path dir, String name, boolean workspace, Map<String, Object> set
                     settings, cp, moduleOptions, !own.isEmpty()));
         }
         return new Project(p.dir(), p.name(), p.workspace(), rootSettings, modules);
+    }
+
+    /**
+     * A module's "javadoc" with what it inherits from the root's: true takes the root's object, an object adds to it
+     * (the module's tags win), and anything else, such as false, replaces it.
+     */
+    private static Object inheritJavadoc(Object root, Object own) {
+        if (!(root instanceof Map)) return own;
+        if (Boolean.TRUE.equals(own)) return root;
+        if (!(own instanceof Map)) return own;
+        Map<String, Object> merged = new LinkedHashMap<>(map(root));
+        merged.putAll(map(own));
+        Object rootTags = map(root).get("tags"), ownTags = map(own).get("tags");
+        if (rootTags instanceof Map && ownTags instanceof Map) {
+            Map<String, Object> tags = new LinkedHashMap<>(map(rootTags));
+            tags.putAll(map(ownTags));
+            merged.put("tags", tags);
+        }
+        return merged;
     }
 
     /**

@@ -53,6 +53,7 @@ public final class Main {
                   "developers": [ { "id": "me", "name": "My Name", "email": "me@example.com" } ],
                   "scm": "https://github.com/me/project",    // defaults to "url" on GitHub/GitLab/Codeberg
                   "sign": true, "javadoc": true, "skip": false,
+                                                  // or "javadoc": { "tags": { "apiNote": "a:API Note:" } }
                   "name": "my-lib", "group": "com.example"   // published as these instead of the module's own
               }
 
@@ -229,8 +230,8 @@ public final class Main {
             src = Artifacts.sourcesJar(m, work.resolve(base + "-sources.jar"));
             files.put(dirInRepo + base + "-sources.jar", src);
         }
-        boolean javadoc = o.javadoc() != null ? o.javadoc()
-                : m.settings().get("javadoc") instanceof Boolean b ? b : central;
+        Boolean configured = m.javadoc();
+        boolean javadoc = o.javadoc() != null ? o.javadoc() : configured != null ? configured : central;
         Path doc = null;
         if (javadoc) {
             doc = Artifacts.javadocJar(m, work.resolve(base + "-javadoc.jar"), work);
